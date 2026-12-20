@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Abhyas · GST</title>
+<style>
+html,body{margin:0;height:100%;background:#0b1416;color:#e6eef0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.box{max-width:520px;margin:12vh auto 0;padding:28px 30px;border-radius:20px;background:#13252a;border:1px solid #23444b;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+h1{margin:0 0 4px;font:700 1.6em Georgia,serif;color:#fff}
+p{margin:10px 0;color:#b9cbcf}
+label{display:block;margin:18px 0 6px;font-weight:600}
+input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1.5px solid #2d5a63;background:#0b1416;color:#fff;font:15px ui-monospace,Consolas,monospace}
+button{margin-top:16px;width:100%;padding:13px;border:0;border-radius:12px;background:#0f8a94;color:#fff;font:700 16px system-ui,sans-serif;cursor:pointer}
+button:hover{background:#12a0ab}
+.err{color:#ff8f8f;font-weight:600}
+.bar{height:8px;border-radius:6px;background:#0b1416;overflow:hidden;margin-top:16px}.bar i{display:block;height:100%;width:0;background:#0f8a94;transition:width .2s}
+.small{font-size:.85em;color:#86a2a8}
+</style>
+</head>
+<body>
+<div class="box" id="box"><h1>Abhyas · GST</h1><p id="msg">Opening…</p></div>
+<script>
+/* Abhyas · GST website loader (1.31.1 SYNC RULE, Anand 02-12-2026).
+   This public page holds NO notes and NO token. With the GitHub token pasted once into this browser (localStorage
+   "gst-gh"), it reads the current build from the private repository anandtr2006/gstapp (branch "live":
+   version.json, index.html), keeps a copy in this browser (IndexedDB) for quick and offline opening, and starts it on
+   this page. The app then syncs progress with the phone through the same repository (progress.json, branch "progress").
+   Everything stays inside this function: the app is written into this same page, so nothing here may be a global. */
+(function(){
+  "use strict";
+  const API="https://api.github.com/repos/anandtr2006/gstapp/contents/";
+  const box=document.getElementById("box"),msg=document.getElementById("msg");
+  const say=(t,cls)=>{msg.className=cls||"";msg.textContent=t};
+  const tok=()=>localStorage.getItem("gst-gh")||"";
+  function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("gst-web",1);r.onupgradeneeded=()=>r.result.createObjectStore("p");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+  async function cacheGet(){try{const d=await idb();return await new Promise(res=>{const q=d.transaction("p").objectStore("p").get("page");q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}}
+  async function cachePut(v){try{const d=await idb();await new Promise(res=>{const t=d.transaction("p","readwrite");t.objectStore("p").put(v,"page");t.oncomplete=res;t.onerror=res})}catch(e){}}
+  async function get(name,progress){
+    const r=await fetch(API+name+"?ref=live&t="+Date.now(),{cache:"no-store",headers:{Authorization:"Bearer "+tok(),Accept:"application/vnd.github.raw+json","X-GitHub-Api-Version":"2022-11-28"}});
+    if(r.status===401||r.status===403||r.status===404){const e=new Error("token");e.code=r.status;throw e}
+    if(!r.ok)throw new Error("GitHub answered "+r.status);
+    if(!progress||!r.body)return r.text();
+    const total=+r.headers.get("content-length")||7e6,rd=r.body.getReader(),parts=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;progress(Math.min(1,got/total))}
+    return new TextDecoder().decode(await new Blob(parts).arrayBuffer())}
+  function ask(why){
+    box.innerHTML='<h1>Abhyas · GST</h1><p>Connect this browser to your private APFC repository once. Paste the same GitHub token that is in the instructions of your UPSC APFC Exam project (it starts with <b>github_pat_</b>).</p>'+
+      (why?'<p class="err"></p>':'')+'<label for="t">GitHub token</label><input id="t" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button id="go">Connect and open</button>'+
+      '<p class="small">The token is kept only in this browser on this computer. It is never put in this page or on the web. Clearing this site’s data in the browser removes it.</p>';
+    if(why)box.querySelector(".err").textContent=why;
+    const i=box.querySelector("#t");i.focus();
+    const go=()=>{const v=i.value.trim();if(!v)return;localStorage.setItem("gst-gh",v);box.innerHTML='<h1>Abhyas · GST</h1><p id="msg"></p>';start()};
+    box.querySelector("#go").onclick=go;i.addEventListener("keydown",e=>{if(e.key==="Enter")go()})}
+  function run(html){document.open();document.write(html);document.close()}
+  async function start(){
+    const m=document.getElementById("msg")||msg;const s=(t,c)=>{m.className=c||"";m.textContent=t};
+    if(!tok())return ask("");
+    const cached=await cacheGet();
+    s("Checking for the latest notes…");
+    let ver=null;
+    try{ver=JSON.parse(await get("version.json"))}
+    catch(e){
+      if(e.code===401||e.code===403||e.code===404){localStorage.removeItem("gst-gh");return ask("GitHub did not accept that token ("+e.code+"). It may be mistyped, expired or not allowed to read gstapp. Paste it again.")}
+      if(cached&&cached.html){s("Offline · opening the copy saved in this browser (v"+cached.vn+")…");return setTimeout(()=>run(cached.html),400)}
+      return s("Could not reach GitHub ("+e.message+"). Check the internet connection and reload.","err")}
+    if(cached&&cached.html&&+cached.vc===+ver.vc)return run(cached.html);
+    s("Downloading v"+ver.vn+" (about 7 MB, once per update)…");
+    const bar=document.createElement("div");bar.className="bar";bar.innerHTML="<i></i>";m.after(bar);
+    try{const html=await get("index.html",f=>{bar.firstChild.style.width=Math.round(f*100)+"%"});
+      if(html.length<100000)throw new Error("the page looks incomplete");
+      await cachePut({vc:ver.vc,vn:ver.vn,html});run(html)}
+    catch(e){if(cached&&cached.html){s("Download failed · opening the saved copy (v"+cached.vn+")…");return setTimeout(()=>run(cached.html),600)}
+      s("Download failed ("+e.message+"). Reload the page to try again.","err")}}
+  start();
+})();
+</script>
+</body>
+</html>
